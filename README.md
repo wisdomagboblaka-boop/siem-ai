@@ -48,13 +48,7 @@ ssh-keygen -t ed25519 -f victim/id_isolate -N ""
 ./start.sh
 ```
 
-**Entraîner les modèles** (non fournis) :
-
-```bash
-cd backend-ia
-python3 generate_training_data.py
-python3 train_models.py
-```
+Au premier démarrage, `./start.sh` génère les données d'entraînement et entraîne les modèles automatiquement (1 à 2 minutes).
 
 **Importer le workflow n8n** : ouvrez n8n (`http://HOST_IP:5678`), importez `n8n/workflows/siem-ai-failsafe.json`, puis recréez deux identifiants dans n8n : un compte SMTP (pour l'e-mail) et un modèle LLM compatible API OpenAI (nœud « OpenAI Chat Model »). Remplacez enfin `admin@example.com` et `HOST_IP` dans les nœuds par vos valeurs.
 
