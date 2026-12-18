@@ -96,7 +96,7 @@ Prototype de recherche et d'apprentissage : ne l'exposez pas tel quel sur un ré
 
 ## Licence
 
-À définir (MIT ou Apache 2.0 recommandées).
+Licence par MIT.
 
 ## Auteur
 
