@@ -36,6 +36,7 @@ Prérequis : Linux (testé sous Ubuntu 22.04), Docker et Docker Compose.
 ```bash
 git clone https://github.com/wisdomagboblaka-boop/siem-ai.git
 cd siem-ai
+chmod +x *.sh tests/*.sh
 
 # 1. Configuration
 cp .env.example .env              # puis remplissez toutes les valeurs
