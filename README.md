@@ -96,7 +96,7 @@ Prototype de recherche et d'apprentissage : ne l'exposez pas tel quel sur un ré
 
 ## Licence
 
-Licence par MIT.
+Licence MIT : voir le fichier LICENSE.
 
 ## Auteur
 
