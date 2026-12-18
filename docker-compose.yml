@@ -1,0 +1,207 @@
+networks:
+  siem-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+volumes:
+  suricata-logs:
+  n8n-data:
+  db-data:
+  grafana-data:
+
+services:
+
+  # ============ SURICATA (Vigile réseau) ============
+  suricata:
+    build:
+      context: ./suricata
+      dockerfile: Dockerfile
+    container_name: suricata
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_NICE
+    volumes:
+      - suricata-logs:/var/log/suricata
+      - ./suricata/rules:/etc/suricata/rules
+    restart: unless-stopped
+
+  # ============ BACKEND IA (Python Flask) ============
+  backend-ia:
+    build:
+      context: ./backend-ia
+      dockerfile: Dockerfile
+    container_name: backend-ia
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./backend-ia:/app
+      - suricata-logs:/var/log/suricata:ro
+    networks:
+      - siem-network
+    restart: unless-stopped
+    environment:
+      - FLASK_ENV=production
+      - N8N_WEBHOOK_URL=http://${HOST_IP:?définir HOST_IP dans .env}:5678/webhook/siem-ai
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=siemai
+      - DB_USER=siemai
+      - DB_PASSWORD=${DB_PASSWORD:?définir DB_PASSWORD dans .env}
+
+# ============ WATCHER (Pont Suricata -> Backend-IA) ============
+  watcher:
+    build:
+      context: ./watcher
+      dockerfile: Dockerfile
+    container_name: watcher
+    volumes:
+      - suricata-logs:/var/log/suricata:ro
+    networks:
+      - siem-network
+    restart: unless-stopped
+    environment:
+      - BACKEND_URL=http://backend-ia:5000/analyze/suricata
+    depends_on:
+      - backend-ia
+
+# ============ N8N (Alertes automatiques) ============
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: n8n
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n/workflows:/workflows
+    networks:
+      - siem-network
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - N8N_HOST=${HOST_IP:?définir HOST_IP dans .env}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://${HOST_IP:?définir HOST_IP dans .env}:5678/webhook/siem-ai
+      - N8N_SECURE_COOKIE=false
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - EXECUTIONS_MODE=regular
+      - GENERIC_TIMEZONE=Africa/Lome
+
+# ============ BLOCKER (Blocage IP) ============
+  blocker:
+    build:
+      context: ./blocker
+      dockerfile: Dockerfile
+    container_name: blocker
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+    restart: unless-stopped
+    volumes:
+      - ./victim/id_isolate:/app/id_isolate:ro
+    environment:
+      - DB_HOST=${HOST_IP:?définir HOST_IP dans .env}
+      - DB_PORT=5432
+      - DB_NAME=siemai
+      - DB_USER=siemai
+      - DB_PASSWORD=${DB_PASSWORD:?définir DB_PASSWORD dans .env}
+      - SSH_KEY_PATH=/app/id_isolate
+      - ISOLATE_SSH_USER=siemctl
+      - MANAGEMENT_SUBNET=172.20.0.0/16
+
+# ============ BASE DE DONNÉES (Alertes + Actions) ============
+  db:
+    image: postgres:16-alpine
+    container_name: db
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=siemai
+      - POSTGRES_PASSWORD=${DB_PASSWORD:?définir DB_PASSWORD dans .env}
+      - POSTGRES_DB=siemai
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - siem-network
+    restart: unless-stopped
+
+  # ============ GRAFANA ============
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?définir GRAFANA_ADMIN_PASSWORD dans .env}
+    volumes:
+      - grafana-data:/var/lib/grafana
+    networks:
+      - siem-network
+    restart: unless-stopped
+    depends_on:
+      - db
+
+# ============ SERVICE COMPAGNON (Chatbot + Actions + PDF) ============
+  companion:
+    build:
+      context: ./companion
+      dockerfile: Dockerfile
+    container_name: companion
+    ports:
+      - "8080:8080"
+    networks:
+      - siem-network
+    restart: unless-stopped
+    environment:
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=siemai
+      - DB_USER=siemai
+      - DB_PASSWORD=${DB_PASSWORD:?définir DB_PASSWORD dans .env}
+      - BLOCKER_URL=http://${HOST_IP:?définir HOST_IP dans .env}:9000
+      - GROQ_API_KEY=${GROQ_API_KEY:?définir GROQ_API_KEY dans .env}
+      - BACKEND_URL=http://backend-ia:5000
+      - SECRET_KEY=${SECRET_KEY:?définir SECRET_KEY dans .env}
+      - ADMIN_USERNAME=admin
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?définir ADMIN_PASSWORD dans .env}
+# ============ VICTIM-VM (cible de test pour isolate_host) ============
+  victim-vm:
+    build:
+      context: ./victim
+      dockerfile: Dockerfile
+    container_name: victim-vm
+    cap_add:
+      - NET_ADMIN
+    networks:
+      siem-network:
+        ipv4_address: 172.20.0.99
+    restart: unless-stopped
+    volumes:
+      - ./victim/id_isolate.pub:/run/secrets/id_isolate.pub:ro
+
+
+# ============ NETSCAN (Détection automatique du réseau) ============
+  netscan:
+    build:
+      context: ./netscan
+      dockerfile: Dockerfile
+    container_name: netscan
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    restart: unless-stopped
+    environment:
+      - DB_HOST=${HOST_IP:?définir HOST_IP dans .env}
+      - DB_PORT=5432
+      - DB_NAME=siemai
+      - DB_USER=siemai
+      - DB_PASSWORD=${DB_PASSWORD:?définir DB_PASSWORD dans .env}
+      - SCAN_INTERVAL_SECONDS=120

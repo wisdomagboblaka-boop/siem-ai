@@ -1,0 +1,27 @@
+# ============================================
+# RÈGLES PERSONNALISÉES - Projet SIEM-AI
+# ============================================
+# --- DÉTECTION PHISHING ---
+alert http $HOME_NET any -> $EXTERNAL_NET any (msg:"PHISHING Possible tentative - credentials dans URL"; flow:established,to_server; http.uri; content:"password"; nocase; content:"login"; nocase; classtype:social-engineering; sid:1000001; rev:1;)
+alert smtp $EXTERNAL_NET any -> $HOME_NET any (msg:"PHISHING Email suspect - verification urgente"; flow:established,to_server; content:"urgent"; nocase; content:"verify"; nocase; classtype:social-engineering; sid:1000002; rev:1;)
+
+# --- DÉTECTION INTRUSION ---
+# CORRECTIF : la source était "$EXTERNAL_NET", ce qui ne matchait plus
+# une fois HOME_NET élargi à toutes les plages privées (10/8, 172.16/12,
+# 192.168/16) — un attaquant sur le même LAN privé que la cible (ton
+# scénario de test habituel) est désormais classé HOME_NET, pas EXTERNAL_NET.
+# On passe la source à "any" : la détection ne dépend plus de la zone
+# d'origine, seulement du comportement observé vers $HOME_NET.
+alert tcp any any -> $HOME_NET any (msg:"INTRUSION Scan de ports détecté"; flags:S; threshold:type threshold, track by_src, count 20, seconds 10; classtype:attempted-recon; sid:1000003; rev:2;)
+alert ssh any any -> $HOME_NET 22 (msg:"INTRUSION Bruteforce SSH détecté"; threshold:type threshold, track by_src, count 5, seconds 60; classtype:attempted-admin; sid:1000004; rev:2;)
+
+# --- DÉTECTION EXFILTRATION ---
+# CORRECTIF : "content:\".\"" matchait TOUTE requête DNS (tout domaine
+# contient un point), noyant les vraies alertes dans du bruit permanent
+# (grafana.com, api.n8n.io, etc. déclenchaient l'alerte en continu).
+# Nouvelle version : ne matche que si un label du nom de domaine est
+# anormalement long (30+ caractères alphanumériques d'affilée avant un
+# point) — signature typique d'un tunnel DNS qui encode des données
+# dans le sous-domaine, que du trafic DNS normal ne produit jamais.
+alert dns $HOME_NET any -> any 53 (msg:"EXFILTRATION Possible tunnel DNS"; dns.query; pcre:"/^[A-Za-z0-9+\/=]{30,}\./"; classtype:policy-violation; sid:1000005; rev:2;)
+alert http $HOME_NET any -> $EXTERNAL_NET any (msg:"EXFILTRATION Upload de donnees suspect"; flow:established,to_server; http.method; content:"POST"; classtype:policy-violation; sid:1000006; rev:1;)
