@@ -1,0 +1,27 @@
+# Secrets 
+.env
+*.pem
+*.key
+credentials.json
+victim/id_isolate
+victim/id_isolate.pub
+n8n/certs/
+
+# Données et fichiers générés
+backend-ia/alerts.json
+backend-ia/data/
+backend-ia/models/
+snapshots/
+*.tmp
+*.log
+
+# Python
+__pycache__/
+*.pyc
+
+# Sauvegardes et correctifs
+*.bak
+patch_*.py
+
+# Divers
+.DS_Store
