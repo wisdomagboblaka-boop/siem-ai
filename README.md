@@ -10,7 +10,7 @@ Projet réalisé dans le cadre d'un mémoire de licence professionnelle en Rése
 
 Les SIEM et SOAR commerciaux (Splunk, IBM QRadar) sont hors de portée de la plupart des organisations d'Afrique subsaharienne, et les solutions libres n'intègrent généralement ni IA ni réponse automatisée. SIEM-AI explore une alternative légère et libre, avec un garde-fou : l'humain reste dans la boucle.
 
-## Architecture
+## Architecture 
 
 | Service | Rôle | Port |
 |---|---|---|
@@ -34,7 +34,7 @@ Le workflow n8n `n8n/workflows/siem-ai-failsafe.json` implémente le « Fail-Saf
 Prérequis : Linux (testé sous Ubuntu 22.04), Docker et Docker Compose.
 
 ```bash
-git clone https://github.com/<votre-compte>/siem-ai.git
+git clone https://github.com/wisdomagboblaka-boop/siem-ai.git
 cd siem-ai
 
 # 1. Configuration
